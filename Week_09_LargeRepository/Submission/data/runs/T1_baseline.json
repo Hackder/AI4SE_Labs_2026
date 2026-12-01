@@ -1,0 +1,149 @@
+{
+  "setup": "T1_baseline",
+  "session_id": "2d30d3b1-dd00-4109-ac32-0fe76940d7b5",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "prompt": "Answer the question in question1.md. It is about the dragon-rider repository in ",
+      "start": "2026-12-01T14:03:44.554Z",
+      "end": "2026-12-01T14:04:01.003Z",
+      "wall_seconds": 16.4,
+      "api_calls": 4,
+      "tool_calls": 4,
+      "tokens_main": {
+        "input": 8,
+        "output": 1874,
+        "cache_read": 165062,
+        "cache_creation": 28172,
+        "total": 195116
+      },
+      "subagents": [],
+      "tokens_subagents": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_creation": 0,
+        "total": 0
+      },
+      "tokens": {
+        "input": 8,
+        "output": 1874,
+        "cache_read": 165062,
+        "cache_creation": 28172,
+        "total": 195116
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "question_id": 1
+    },
+    {
+      "turn": 2,
+      "prompt": "Answer the question in question2.md. It is about the dragon-rider repository in ",
+      "start": "2026-12-01T14:04:08.128Z",
+      "end": "2026-12-01T14:04:24.168Z",
+      "wall_seconds": 16.0,
+      "api_calls": 5,
+      "tool_calls": 4,
+      "tokens_main": {
+        "input": 12,
+        "output": 1687,
+        "cache_read": 294743,
+        "cache_creation": 5267,
+        "total": 301709
+      },
+      "subagents": [],
+      "tokens_subagents": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_creation": 0,
+        "total": 0
+      },
+      "tokens": {
+        "input": 12,
+        "output": 1687,
+        "cache_read": 294743,
+        "cache_creation": 5267,
+        "total": 301709
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "question_id": 2
+    },
+    {
+      "turn": 3,
+      "prompt": "Answer the question in question3.md. It is about the dragon-rider repository in ",
+      "start": "2026-12-01T14:04:29.130Z",
+      "end": "2026-12-01T14:04:53.903Z",
+      "wall_seconds": 24.8,
+      "api_calls": 8,
+      "tool_calls": 7,
+      "tokens_main": {
+        "input": 18,
+        "output": 2767,
+        "cache_read": 518776,
+        "cache_creation": 4811,
+        "total": 526372
+      },
+      "subagents": [],
+      "tokens_subagents": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_creation": 0,
+        "total": 0
+      },
+      "tokens": {
+        "input": 18,
+        "output": 2767,
+        "cache_read": 518776,
+        "cache_creation": 4811,
+        "total": 526372
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "question_id": 3
+    },
+    {
+      "turn": 4,
+      "prompt": "Answer the question in question4.md. It is about the dragon-rider repository in ",
+      "start": "2026-12-01T14:05:00.470Z",
+      "end": "2026-12-01T14:05:22.368Z",
+      "wall_seconds": 21.9,
+      "api_calls": 6,
+      "tool_calls": 5,
+      "tokens_main": {
+        "input": 14,
+        "output": 2574,
+        "cache_read": 429226,
+        "cache_creation": 9105,
+        "total": 440919
+      },
+      "subagents": [],
+      "tokens_subagents": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_creation": 0,
+        "total": 0
+      },
+      "tokens": {
+        "input": 14,
+        "output": 2574,
+        "cache_read": 429226,
+        "cache_creation": 9105,
+        "total": 440919
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "question_id": 4
+    }
+  ]
+}

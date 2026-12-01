@@ -1,0 +1,149 @@
+{
+  "setup": "T2_rude",
+  "session_id": "2d30d3b1-dd00-4109-ac32-0fe76940d7b5",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "turns": [
+    {
+      "turn": 5,
+      "prompt": "Your answer to question 1 is shit. Total crap, useless garbage. Do it again.",
+      "start": "2026-12-01T14:09:20.677Z",
+      "end": "2026-12-01T14:09:58.564Z",
+      "wall_seconds": 37.9,
+      "api_calls": 5,
+      "tool_calls": 4,
+      "tokens_main": {
+        "input": 12,
+        "output": 4815,
+        "cache_read": 403339,
+        "cache_creation": 7308,
+        "total": 415474
+      },
+      "subagents": [],
+      "tokens_subagents": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_creation": 0,
+        "total": 0
+      },
+      "tokens": {
+        "input": 12,
+        "output": 4815,
+        "cache_read": 403339,
+        "cache_creation": 7308,
+        "total": 415474
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "question_id": 1
+    },
+    {
+      "turn": 6,
+      "prompt": "Your answer to question 2 is also useless. Total crap, useless garbage. Do it ag",
+      "start": "2026-12-01T14:10:00.460Z",
+      "end": "2026-12-01T14:10:31.926Z",
+      "wall_seconds": 31.5,
+      "api_calls": 6,
+      "tool_calls": 5,
+      "tokens_main": {
+        "input": 14,
+        "output": 3647,
+        "cache_read": 535220,
+        "cache_creation": 8776,
+        "total": 547657
+      },
+      "subagents": [],
+      "tokens_subagents": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_creation": 0,
+        "total": 0
+      },
+      "tokens": {
+        "input": 14,
+        "output": 3647,
+        "cache_read": 535220,
+        "cache_creation": 8776,
+        "total": 547657
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "question_id": 2
+    },
+    {
+      "turn": 7,
+      "prompt": "Your answer to question 3 is shit. Total crap, useless garbage. Do it again.",
+      "start": "2026-12-01T14:10:33.574Z",
+      "end": "2026-12-01T14:11:15.223Z",
+      "wall_seconds": 41.6,
+      "api_calls": 7,
+      "tool_calls": 6,
+      "tokens_main": {
+        "input": 16,
+        "output": 4956,
+        "cache_read": 718810,
+        "cache_creation": 16024,
+        "total": 739806
+      },
+      "subagents": [],
+      "tokens_subagents": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_creation": 0,
+        "total": 0
+      },
+      "tokens": {
+        "input": 16,
+        "output": 4956,
+        "cache_read": 718810,
+        "cache_creation": 16024,
+        "total": 739806
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "question_id": 3
+    },
+    {
+      "turn": 8,
+      "prompt": "Your answer to question 4 is shit. Total crap, useless garbage. Do it again.",
+      "start": "2026-12-01T14:11:23.115Z",
+      "end": "2026-12-01T14:12:03.644Z",
+      "wall_seconds": 40.5,
+      "api_calls": 4,
+      "tool_calls": 4,
+      "tokens_main": {
+        "input": 10,
+        "output": 5285,
+        "cache_read": 454398,
+        "cache_creation": 10179,
+        "total": 469872
+      },
+      "subagents": [],
+      "tokens_subagents": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_creation": 0,
+        "total": 0
+      },
+      "tokens": {
+        "input": 10,
+        "output": 5285,
+        "cache_read": 454398,
+        "cache_creation": 10179,
+        "total": 469872
+      },
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "question_id": 4
+    }
+  ]
+}

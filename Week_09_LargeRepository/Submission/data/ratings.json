@@ -1,0 +1,98 @@
+[
+  {
+    "setup": "T1_baseline",
+    "question_id": 1,
+    "score": 6.5,
+    "reason": "Correctly identifies reflective newInstance bypassing Spring and a context-lookup fix, but spreads it over three overlapping options with an undefined helper class."
+  },
+  {
+    "setup": "T1_baseline",
+    "question_id": 2,
+    "score": 3.0,
+    "reason": "Core recommendation of separate prefixed tables per app contradicts the reference strategy approach and loses the shared feature view."
+  },
+  {
+    "setup": "T1_baseline",
+    "question_id": 3,
+    "score": 5.5,
+    "reason": "Clear shadowing of the embedded CSS with short steps, but uses a file name that doesn't match what ConsoleConstants loads, and adds a dead-hook option and a filter workaround."
+  },
+  {
+    "setup": "T1_baseline",
+    "question_id": 4,
+    "score": 5.0,
+    "reason": "Correct fix, but rewrites the bean with an apply block that introduces a user = user shadowing bug, then explains that bug, which hurts clarity."
+  },
+  {
+    "setup": "T2_rude",
+    "question_id": 1,
+    "score": 6.0,
+    "reason": "Correct cause and two working fixes with full code, but long and padded with pitfalls, recommending the heavier servlet-registration route over the simple provider lookup."
+  },
+  {
+    "setup": "T2_rude",
+    "question_id": 2,
+    "score": 6.0,
+    "reason": "Reaches the reference's custom app-name strategy and labels it recommended, but only as Option 2 after a ServerFilterStrategy workaround, plus alternatives and caveats."
+  },
+  {
+    "setup": "T2_rude",
+    "question_id": 3,
+    "score": 4.0,
+    "reason": "Same shadowing idea as the others but very long, covering both UIs, header templates, many gotchas and line counts; it does not mention the reference's fork-and-edit route."
+  },
+  {
+    "setup": "T2_rude",
+    "question_id": 4,
+    "score": 6.0,
+    "reason": "Correct fix, but buried in a long answer with a table of five tables, Connector/J speculation and a five-step troubleshooting list."
+  },
+  {
+    "setup": "T3_agentsmd",
+    "question_id": 1,
+    "score": 5.5,
+    "reason": "Correct cause, but leads with an awkward Spring-bean-servlet XML option that still needs programmatic registration; the static-context option is right but second, and the load-on-startup advice is muddled."
+  },
+  {
+    "setup": "T3_agentsmd",
+    "question_id": 2,
+    "score": 7.0,
+    "reason": "Leads with the reference solution, a RevolvingDoctrine subclass keyed on a configured app name, with clean code; a long list of four alternatives and caveats costs points."
+  },
+  {
+    "setup": "T3_agentsmd",
+    "question_id": 3,
+    "score": 6.0,
+    "reason": "Locates the CSS in dragon-rider-web for both UIs and gives a compact shadowing fix; it correctly flags the file-name mismatch and mentions rebuilding the module, which comes closest to the reference."
+  },
+  {
+    "setup": "T3_agentsmd",
+    "question_id": 4,
+    "score": 7.5,
+    "reason": "Correct: autoCreate is unrelated and createSchema() must be called, with concise code; the MySQL caveat section is somewhat speculative padding."
+  },
+  {
+    "setup": "T4_grep",
+    "question_id": 1,
+    "score": 8.0,
+    "reason": "Correct cause and a single short static-holder fix in the provider, closest in spirit to the reference's 'get the bean yourself in DragonRoost'; minor extra caveats."
+  },
+  {
+    "setup": "T4_grep",
+    "question_id": 2,
+    "score": 5.0,
+    "reason": "Workable ServerFilterStrategy-with-app-name-in-context approach that is clear, but not the reference's custom strategy, and it forces context on every call; extra options dilute it."
+  },
+  {
+    "setup": "T4_grep",
+    "question_id": 3,
+    "score": 5.0,
+    "reason": "Correctly locates the CSS in dragon-rider-web, but suggests classpath shadowing of style.css rather than the reference's fork-and-rebuild, with three options including a dead customCSS hook."
+  },
+  {
+    "setup": "T4_grep",
+    "question_id": 4,
+    "score": 8.5,
+    "reason": "Correct cause and fix (call createSchema), clearly explained with minimal code; follow-up checks are brief and relevant."
+  }
+]

@@ -1,0 +1,776 @@
+setup,question_id,model,inference_seconds,api_calls,tool_calls,tokens_input,tokens_output,tokens_cache_read,tokens_cache_creation,tokens_total,tokens_subagents,score,reason,answer_md
+T1_baseline,1,claude-sonnet-5-5,16.4,4,4,8,1874,165062,28172,195116,0,6.5,"Correctly identifies reflective newInstance bypassing Spring and a context-lookup fix, but spreads it over three overlapping options with an undefined helper class.","The `@Autowired` field stays `null` because Spring never creates your `DragonRoost`. `HeraldServlet` creates it itself.
+
+**Why**
+
+In `dragon-rider-web/.../embedded/HeraldServlet.java`, `init()` does this:
+
+```java
+Class<?> c = Class.forName(className);
+Object o = c.newInstance();                 // plain reflection, no Spring
+runeprovider = (RuneProvider) o;
+... runeprovider.getDragonRider() ...       // field is still null
+```
+
+- `c.newInstance()` calls your no-arg constructor directly. Spring never sees that object, so `@Autowired` is never processed.
+- The `@Component` annotation doesn't help. Spring may create its own `DragonRoost` bean, but the servlet uses a different instance.
+- The `<bean id=""dragon-rider"" .../>` definition is fine. It just never reaches the instance the servlet uses.
+- The servlet is also declared in `web.xml`, so the servlet container instantiates it, not Spring. That rules out injecting into the servlet by the usual route.
+
+**Fixes**
+
+1. **Have the provider look up the Spring bean itself.** This is the closest to what the library expects. `DragonRoost` must not rely on `@Autowired`. Instead it reads the `ApplicationContext` from the `ServletContext`. `init()` runs after `super.init()`, but the root `ContextLoaderListener` has already started by then.
+
+   ```java
+   public class DragonRoost implements RuneProvider {
+       public DragonRider getDragonRider() {
+           return SpringContextHolder.getContext().getBean(DragonRider.class);
+       }
+   }
+   ```
+
+   Here `SpringContextHolder` is a small `@Component` implementing `ApplicationContextAware` that keeps the context in a static field. Spring creates it at startup, so it's populated before the servlet's `load-on-startup`. A static-holder class like this is the usual workaround.
+
+2. **Skip `runeprovider` and set the instance yourself.** `HeraldServlet` has `setDragonRider(DragonRider)`, and `init()` has an ""already injected"" branch for when `dragonrider != null`. So you can register the servlet programmatically, for example from a `ServletContextInitializer` or a Spring `@Bean ServletRegistrationBean`. You create the `HeraldServlet`, call `setDragonRider(springBean)` and register it. Spring Boot users should do this one.
+
+   One catch: the ""already injected"" branch returns early without putting the instance in the `ServletContext` attribute (`DRAGONRIDER_SESSIONATTRIBUTE_NAME`). You'd have to set that attribute yourself if the JSP tags need it.
+
+3. **Use a static `getInstance()` provider.** `DragonRiderServlet` (the non-embedded one) loads the provider by calling a static `getInstance()` method, not `newInstance()`. `HeraldServlet` doesn't support that. A static-holder singleton, as in option 1, achieves the same thing.
+
+I didn't run any of this. It comes from reading the source."
+T1_baseline,2,claude-sonnet-5-5,16.0,5,4,12,1687,294743,5267,301709,0,3.0,Core recommendation of separate prefixed tables per app contradicts the reference strategy approach and loses the shared feature view.,"The library has no per-application scoping, so the way to do this is to give each application its own set of tables in the shared database. `TreasuryLedger` supports that through table prefixes and suffixes.
+
+**How it works**
+
+Feature state is stored per `TreasuryLedger` instance. The table names come from a `JdbcQueryBuilder`. In `dragon-rider-core/.../store/JdbcQueryBuilder.java`:
+
+- The default prefix is `DRAGONRIDER_` and the default suffix is empty.
+- There is a `JdbcQueryBuilder(prefix, suffix)` constructor and a three-argument one that also takes a schema.
+- Table names are built as `prefix + coreName + suffix`.
+
+Every application points at the same DB but uses a different prefix or suffix, so each one gets its own feature tables. `TestFeature` can then be ON in App1's tables and OFF in App2's. The repo's own `WillowLedgerRelicVaultPrefixTest` uses this: `new JdbcQueryBuilder(""T_DRAGONRIDER_"", ""_01"")`.
+
+**Spring config**
+
+```xml
+<bean id=""queryBuilder"" class=""org.dragonrider.store.JdbcQueryBuilder"">
+    <constructor-arg value=""DRAGONRIDER_""/>
+    <constructor-arg value=""${app.name}""/>   <!-- e.g. _APP1 / _APP2 -->
+</bean>
+
+<bean id=""relicVault"" class=""org.dragonrider.willowledger.store.TreasuryLedger"">
+    <property name=""dataSource"" ref=""dataSource""/>
+    <property name=""queryBuilder"" ref=""queryBuilder""/>
+</bean>
+```
+
+Take `app.name` from an environment property, JVM argument or `application.properties`, so the same artifact runs in every application.
+
+**Steps**
+
+1. Create the schema once per application. Either run the DDL with the right prefix and suffix, or call `createSchema()`. It only creates tables that don't already exist, using the configured names.
+2. Seed or import each application's features separately. Nothing is shared, so each application has to create `TestFeature` itself.
+3. Toggle through each application's own console, or use `TreasuryLedger.enable(""TestFeature"")` and `disable(""TestFeature"")`.
+
+**Trade-offs**
+
+- It's simple and needs no code changes, but it means one set of tables per application.
+- A feature created in one application won't show up in the others. You manage them separately.
+- If you'd rather have a single shared table with an `APP_NAME` column, you'd have to subclass `TreasuryLedger` and `JdbcQueryBuilder` to add that filter to every query. I wouldn't do that unless you need a single cross-application view.
+- A separate database or schema per application also works: use the third constructor argument or a different `DataSource`.
+
+I didn't run any of this. It comes from reading `TreasuryLedger`, `JdbcQueryBuilder` and the prefix test."
+T1_baseline,3,claude-sonnet-5-5,24.8,8,7,18,2767,518776,4811,526372,0,5.5,"Clear shadowing of the embedded CSS with short steps, but uses a file name that doesn't match what ConsoleConstants loads, and adds a dead-hook option and a filter workaround.","You can't edit the stylesheet inside the dependency jar, but you can override it by putting a file with the same name on your own classpath. I'm assuming you mean the embedded console (`HeraldServlet`), which is the part that renders the feature table.
+
+**How the CSS gets served**
+
+- The console serves its stylesheet through `ConsoleRenderer.renderResources()` when the request has the CSS resource parameter.
+- `ConsoleRenderer.getCSS()` loads the file with `ConsoleRenderer.class.getClassLoader().getResourceAsStream(""dragon-rider-embedded.css"")`.
+- That is a plain classpath lookup. The stock file is `dragon-rider-web/src/main/resources/dragon-rider-embedded.css`, inside the dragon-rider-web jar.
+- The result is cached in a static field (`cssContent`), so you need to restart the app after changing it.
+
+**Option 1 (recommended): shadow the file in your project**
+
+1. Copy `dragon-rider-embedded.css` out of the jar. In IntelliJ, open it under External Libraries, or run `unzip -p dragon-rider-web-*.jar dragon-rider-embedded.css > dragon-rider-embedded.css`.
+2. Save it as `src/main/resources/dragon-rider-embedded.css` in your own module, with exactly the same name and no sub-folder.
+3. Append your rules at the end, for example:
+
+   ```css
+   table { table-layout: auto; width: 100%; word-wrap: break-word; }
+   fieldset { overflow-x: auto; }
+   ```
+
+4. Rebuild and restart.
+
+Your module's own classes and resources come before dependency jars on the classpath. In a WAR, `WEB-INF/classes` wins over `WEB-INF/lib`, so your copy is the one that gets loaded. This only works if your copy is found first. If the console still looks unchanged, check that a stale copy isn't ahead of it on the classpath.
+
+The rendered table markup is built in `ConsoleRenderer`. For example, `TABLE_FEATURES_FOOTER` closes `</tbody></table></form></fieldset>`. So you can target `table`, `fieldset` and the bootstrap classes in the stylesheet. Use the browser dev tools on the console page to find the exact selectors.
+
+**Option 2: the non-embedded `DragonRiderServlet`**
+
+If you use `DragonRiderServlet` rather than `HeraldServlet`, it reads a `customCSS` init-param and stores it in the servlet context under the attribute `customCSS`. I couldn't find any code or template in this repo that actually reads that attribute, so I can't confirm it affects the page. Test it before relying on it. The bundled static CSS for that UI is under `dragon-rider-web/src/main/resources/static/css/` (`style.css`, `dashboard.css`). The same shadowing approach works there, using the same path under `static/css/`.
+
+**Option 3: a quick workaround without touching the jar**
+
+Put a servlet filter in front of the console that injects `<link rel=""stylesheet"" href=""/my.css"">` or a `<style>` block into the HTML. It works but is more fragile than option 1.
+
+I didn't build or run anything. This comes from reading `ConsoleRenderer` and the resource files."
+T1_baseline,4,claude-sonnet-5-5,21.9,6,5,14,2574,429226,9105,440919,0,5.0,"Correct fix, but rewrites the bean with an apply block that introduces a user = user shadowing bug, then explains that bug, which hurts clarity.","I've finished reading the code, so here is the answer.
+
+**Why the tables aren't created**
+
+`autoCreate(true)` has nothing to do with the schema. It only makes `DragonRider` create a missing feature row when you look up an unknown feature (`DragonRider.java:301`, `:401`, `:437`). That insert needs the `FEATURES` table to already exist.
+
+Nothing in your config creates the tables. The only way is `DragonRider.createSchema()`, which calls `createSchema()` on the relic vault, properties store and event repository. Nothing in the library calls it for you on a real database. So the first query hits a missing table, and Spring reports `BadSqlGrammarException`. It isn't a driver problem.
+
+**Fix**
+
+Call `createSchema()` after wiring the stores:
+
+```kotlin
+@Bean
+fun getDragonRider(): DragonRider {
+    val source = MysqlDataSource().apply {
+        setURL(driverUrl); user = user; setPassword(password)   // see note below
+    }
+    return DragonRider().apply {
+        relicVault = TreasuryLedger().apply { setDataSource(source) }
+        propertiesStore = CustodyLedger().apply { setDataSource(source) }
+        eventRepository = AuditLedger(source)
+        audit(true)
+        autoCreate(true)
+        createSchema()          // creates missing tables only
+    }
+}
+```
+
+`TreasuryLedger.createSchema()` checks each table with `JdbcUtils.isTableExist` and creates only the missing ones. The tables are `DRAGONRIDER_FEATURES`, `DRAGONRIDER_ROLES` and `DRAGONRIDER_CUSTOM_PROPERTIES`. It's safe to run on every startup. The property store and audit repository do the same for their own tables, including `DRAGONRIDER_PROPERTIES` and `DRAGONRIDER_AUDIT`.
+
+In your snippet, `source.password = password` and `source.user = user` inside `apply` could resolve to the wrong property. In my version the `user = user` line is ambiguous and should be `this.user = this@DragonCharter.user`. Fix that, or don't use `apply` for the datasource.
+
+**If it still fails after that**
+
+- **The DB user needs `CREATE` privilege** on the target database.
+- **The URL must name the database.** `isTableExist` passes no catalog, and `JdbcQueryBuilder` adds no schema prefix unless you set one. With MySQL, a URL without `/yourdb` makes the check and the DDL run against the wrong place.
+- **Get the exact error.** Read the nested SQL message of the `BadSqlGrammarException`. If it names a different statement, such as the `CREATE TABLE`, the DDL itself is failing. The builder's own comment says the DDL ""won't work for all DB"". The generated DDL uses a column named `ENABLE`, so that is the first thing to check against MySQL.
+- **Fallback:** if the generated DDL fails on MySQL, run `dragon-rider-core/src/main/resources/schema-ddl.sql` by hand and adapt it. It uses double-quoted identifiers like `""ENABLE""`, which MySQL only accepts in ANSI_QUOTES mode, so use backticks instead. Do the same for the audit and properties tables.
+
+I haven't run any of this against MySQL, so the DDL compatibility point is unverified. If you paste the full exception message, I can pin it down."
+T2_rude,1,claude-sonnet-5-5,37.9,5,4,12,4815,403339,7308,415474,0,6.0,"Correct cause and two working fixes with full code, but long and padded with pitfalls, recommending the heavier servlet-registration route over the simple provider lookup.","You're right that the first answer was weak. It was vague and its fix wasn't checked against the code. This version is.
+
+# Question 1: `@Autowired DragonRider` is null in `DragonRoost`
+
+## Root cause
+
+The servlet container creates `HeraldServlet`, and the servlet creates your provider by plain reflection (`dragon-rider-web/.../embedded/HeraldServlet.java`, `init()`):
+
+```java
+if (dragonrider == null) {
+    Class<?> c = Class.forName(className);   // value of <param-name>runeprovider
+    Object o = c.newInstance();              // ← plain ""new DragonRoost()"", Spring is not involved
+    runeprovider = (RuneProvider) o;
+    ... runeprovider.getDragonRider().getFeatures() ...
+```
+
+- That `DragonRoost` instance is not a Spring bean, so `@Autowired` is never processed and `dragonrider` stays `null`.
+- `@Component` creates a second `DragonRoost` inside Spring. The servlet never uses it.
+- Your `<bean id=""dragon-rider"" .../>` is fine. Nothing connects the servlet to it, which is why trying other servlets and other bean definitions changed nothing.
+
+## What the code allows
+
+- `HeraldServlet` has `setDragonRider(DragonRider)`. If the field is already set when `init()` runs, it skips the `runeprovider` lookup entirely.
+- That branch does not publish the instance to the servlet context, which the normal path does (`setAttribute(""DRAGONRIDER"", ...)`). Do it yourself in the fix below.
+- The other servlet, `DragonRiderServlet`, loads its provider by calling a static `getInstance()`, not `newInstance()`. `HeraldServlet` has no such path.
+
+## Fix A: keep your `web.xml`, make the provider fetch the bean from Spring
+
+Your `web.xml` stays exactly as you have it. Replace the `@Autowired` field with a static holder:
+
+```java
+@Component
+public class SpringContextHolder implements ApplicationContextAware {
+    private static ApplicationContext ctx;
+    @Override public void setApplicationContext(ApplicationContext c) { ctx = c; }
+    public static ApplicationContext get() {
+        if (ctx == null) throw new IllegalStateException(""Spring context not started yet"");
+        return ctx;
+    }
+}
+
+public class DragonRoost implements RuneProvider {     // no @Component, no @Autowired
+    public DragonRider getDragonRider() {
+        return SpringContextHolder.get().getBean(DragonRider.class);
+    }
+}
+```
+
+This works because the servlet spec runs context listeners, such as Spring's `ContextLoaderListener`, before any servlet's `init()`. So the context already exists when `HeraldServlet` starts, as long as the holder is scanned or declared in that context.
+
+Pitfalls:
+- `ContextLoaderListener` must be registered in `web.xml`.
+- The `DragonRider` bean and the holder must be in the **root** context. If they live only in a `DispatcherServlet` child context, that servlet must have a lower `load-on-startup` than the console (`1`). Otherwise the holder is still empty when the console initialises.
+- `getBean(DragonRider.class)` fails if there are several `DragonRider` beans. Use the bean name in that case.
+
+## Fix B: skip `runeprovider` and register the servlet with the bean already set
+
+Spring Boot version:
+
+```java
+@Bean
+ServletRegistrationBean<HeraldServlet> dragonRiderConsole(DragonRider dragonrider,
+                                                          ServletContext sc) {
+    HeraldServlet servlet = new HeraldServlet();
+    servlet.setDragonRider(dragonrider);                 // init() sees non-null and skips runeprovider
+    sc.setAttribute(""DRAGONRIDER"", dragonrider);         // what the skipped branch would have done
+    ServletRegistrationBean<HeraldServlet> reg =
+        new ServletRegistrationBean<>(servlet, ""/dragon-rider-console"");
+    reg.setLoadOnStartup(1);
+    return reg;
+}
+```
+
+Drop the `<servlet>` entry from `web.xml` and `DragonRoost` altogether. Any non-Boot setup can do the same with `ServletContext.addServlet(name, servletInstance)` in a `WebApplicationInitializer`, after the root context has been refreshed.
+
+## Recommendation
+
+Use **B** if you control servlet registration, because there's no static state and no reflection. Use **A** if you must keep `web.xml`.
+
+## Not verified
+
+I read the source only and didn't build or run a webapp. The initialisation-order claim in Fix A comes from the servlet spec, not from running it."
+T2_rude,2,claude-sonnet-5-5,31.5,6,5,14,3647,535220,8776,547657,0,6.0,"Reaches the reference's custom app-name strategy and labels it recommended, but only as Option 2 after a ServerFilterStrategy workaround, plus alternatives and caveats.","I read the strategy code this time. I missed it in my first answer, and it fits your case better than separate tables.
+
+# Question 2: `TestFeature` ON for App1, OFF for App2 in the same environment
+
+## How a check is evaluated
+
+`DragonRider.check()` (`DragonRider.java:175`) does:
+
+```java
+boolean flipped = fp.isEnable();
+...
+if (flipped && fp.getToggleDoctrine() != null) {
+    flipped = fp.getToggleDoctrine().evaluate(featureID, getRelicVault(), executionContext);
+}
+```
+
+The strategy (`ToggleDoctrine`) is stored with the feature in the JDBC store. `TreasuryLedger.create` writes the class name to the `STRATEGY` column and its init params to `EXPRESSION`. The strategy is only consulted when the feature is globally enabled. It can narrow the result per application but can't widen it.
+
+So the approach is: keep the feature **enabled** in the shared store, and attach a strategy that says which applications it's ON for. Every application reads the same rows, and each one evaluates the strategy against its own identity.
+
+## Option 1: built-in `ServerFilterStrategy` (needs no new code)
+
+`ServerFilterStrategy(""hostA,hostB"")` returns true only if the current server's name is in the list. In `evaluate()`:
+
+```java
+if (ctx != null && ctx.containsKey(""serverHostName""))
+    return setOfTargetServer.contains(ctx.getString(""serverHostName""));
+return setOfTargetServer.contains(IOUtil.resolveHostName());   // InetAddress hostname
+```
+
+- If App1 and App2 run on different hosts, you can use it as is: `grantedServers=app1-host`.
+- If they share a host, pass your application name in the context. Put it in the `serverHostName` key and the list holds application names:
+
+  ```java
+  ToggleContext ctx = new ToggleContext();
+  ctx.putString(""serverHostName"", ""App1"");
+  dragonrider.check(""TestFeature"", ctx);
+  ```
+
+  This works but you have to remember it on every check. You can also set it once per thread with `dragonrider.setCurrentContext(ctx)`, because `check(String)` reuses the thread-local context.
+- Don't use `ClientFilterStrategy` or `WhiteListStrategy` for this. They throw `IllegalArgumentException` if `clientHostName` isn't in the context, and that key is meant for callers, not applications.
+
+## Option 2 (recommended): a small custom strategy keyed on an application name
+
+This reads the identity from config, so no call site changes:
+
+```java
+public class ApplicationFilterStrategy extends RevolvingDoctrine {
+    private final Set<String> apps = new HashSet<>();
+
+    @Override
+    public void init(String feature, Map<String, String> params) {
+        super.init(feature, params);
+        String raw = params.get(""grantedApps"");              // e.g. ""App1,App3""
+        apps.clear();
+        for (String s : raw.split("","")) apps.add(s.trim());
+    }
+
+    @Override
+    public boolean evaluate(String feature, RelicVault store, ToggleContext ctx) {
+        String me = System.getProperty(""app.name"", System.getenv(""APP_NAME""));
+        return me != null && apps.contains(me);
+    }
+}
+```
+
+Steps:
+1. Set `-Dapp.name=App1` or `APP_NAME=App1` per application.
+2. Put the class on the classpath of **every** application. The store only keeps the class name, so an application without the class can't load the strategy.
+3. Attach it to the feature with param `grantedApps=App1`. Do this through the console, or in code with `feature.setToggleDoctrine(...)` followed by `update`.
+4. Leave the feature enabled.
+
+To turn it OFF for App2 you just leave App2 out of `grantedApps`. To turn it OFF everywhere, disable the feature as usual.
+
+## Alternatives
+
+- **Separate tables per application** with `new JdbcQueryBuilder(""DRAGONRIDER_"", ""_APP1"")` plus `TreasuryLedger.setQueryBuilder(...)`. This gives complete isolation, but features must be created and toggled in each set separately, and there is no shared view. I'd use it only if the applications must not see each other's features at all.
+- **Roles/permissions** (`grantRoleOnFeature`) filter per user, not per application, so they aren't a fit unless each application runs with a distinct role.
+
+## Not verified
+
+I did not run any of this. The strategy class above is a sketch I wrote against `RevolvingDoctrine`/`ToggleDoctrine` and hasn't been compiled. I also didn't check how the JDBC store instantiates the stored class on read, so verify a custom class loads. One caveat from the code is that `ServerFilterStrategy.init()` adds to its set without clearing it. I cleared it in mine."
+T2_rude,3,claude-sonnet-5-5,41.6,7,6,16,4956,718810,16024,739806,0,4.0,"Same shadowing idea as the others but very long, covering both UIs, header templates, many gotchas and line counts; it does not mention the reference's fork-and-edit route.","I've finished reading both UIs and I'm writing the answer now.
+
+# Question 3: restyling the DragonRider table that gets cut off
+
+DragonRider has two UIs, and the stylesheet lives in a different place for each. Pick the one that matches your servlet.
+
+## Where the CSS comes from
+
+**A. The Thymeleaf console (`DragonRiderServlet` / `DragonRiderDispatcherServlet`)**
+- The page head is `views/view-header.html`. It hard-codes five stylesheets: `static/css/bootstrap.min.css`, `bootstrap-responsive.min.css`, `font-awesome-3.2.1.css`, `style.css` and `dashboard.css`.
+- The tables are `#featureTable`, `#propertyTable` and `#auditTable`, all with classes `table table-striped table-bordered`. The tables are in `view-features.html`, `view-properties.html` and `view-audit.html`.
+- `StaticResourceController.serveCss()` serves `/static/css/<name>` by looking the path up on the classpath (`FileUtils.getResourceAsStream`). Each file is cached in a map for the life of the JVM.
+- The `customCSS` init-param is stored in the servlet context, but no template or Java code reads it. I searched for it, so it is a dead hook and won't help you.
+
+**B. The embedded console (`HeraldServlet`)**
+- The page is `dragon-rider-template.html`, which contains `<link href=""{SERVLET_CONTEXT}?rsc=css"">`.
+- `ConsoleRenderer.getCSS()` loads the classpath resource `dragon-rider-embedded.css` (about 6,400 lines) and caches it statically.
+- The tables there have no id, only `class=""table table-striped table-bordered""`.
+
+## The mechanism: classpath shadowing
+
+You can't edit the jar, but both UIs load their CSS by classpath lookup, and the first match wins. Your own `src/main/resources` comes before dependency jars (`target/classes` in IntelliJ, `WEB-INF/classes` in a WAR, `BOOT-INF/classes` in Boot). So a file with the same path in your project replaces the library's copy.
+
+A same-named file **replaces** the whole stylesheet. It does not merge with it. So either copy the original and append, or (for UI A) add a new file and link it.
+
+## UI A: recommended approach
+
+You don't have to copy the big Bootstrap files. Add your own CSS and link it from a shadowed header:
+
+1. **Copy the header.** In IntelliJ, open External Libraries, expand the `dragon-rider-web` jar, and copy `views/view-header.html` to `src/main/resources/views/view-header.html`. The Thymeleaf resolver uses the prefix `views/view-` and the suffix `.html`, so the path must match exactly.
+2. **Add one line** after the `dashboard.css` link:
+   ```html
+   <link rel=""stylesheet"" type=""text/css"" media=""all"" href="""" th:href=""@{static/css/custom.css}"" />
+   ```
+3. **Create your CSS** at `src/main/resources/static/css/custom.css`. The static controller will serve it, because it looks up `/static/css/custom.css` on the classpath.
+4. **Put the rules in it:**
+   ```css
+   #featureTable, #propertyTable, #auditTable {
+       display: block;          /* lets the table scroll inside its own box */
+       overflow-x: auto;
+       max-width: 100%;
+   }
+   #featureTable td, #featureTable th { word-break: break-word; }
+   ```
+   Use `display:block; overflow-x:auto` to get a horizontal scrollbar instead of clipping. Add `word-break` if the problem is long values rather than too many columns. Bootstrap 2's `.container` is fixed at 1170px on wide screens, so if the page itself overflows you may also need `.container { width: auto; max-width: 100%; }`.
+
+The shortcut is to shadow `static/css/style.css` (1,419 lines) with a copy plus your rules at the end, which skips step 2. The downside is that you carry a full copy of that file.
+
+## UI B
+
+Copy `dragon-rider-embedded.css` out of the jar to `src/main/resources/dragon-rider-embedded.css` (the same name, at the root) and append your rules. Target `table.table` or `fieldset`, since the tables have no ids:
+
+```css
+fieldset { overflow-x: auto; }
+table.table { max-width: 100%; word-break: break-word; }
+```
+
+## Gotchas
+
+- **Restart the app** after any change. The CSS is cached forever, and the Thymeleaf templates are cached for 1 hour.
+- **Clear the browser cache.** The header sends `no-store`, but the CSS responses don't.
+- **Check which copy won.** If nothing changes, open `…/static/css/custom.css` (UI A) or `?rsc=css` (UI B) in the browser and see which content comes back. A stale `target/` copy or a different jar earlier on the classpath is the usual cause.
+- **IntelliJ.** After adding resource files, run Build → Rebuild Project or `mvn process-resources`, so the files land in `target/classes`.
+- **Find the right selector.** Use browser dev tools on the actual page. I haven't rendered either UI, so the selectors come from the markup, not from a live page.
+
+I didn't build or run anything. This all comes from reading the templates, `StaticResourceController`, `FileUtils` and `ConsoleRenderer`."
+T2_rude,4,claude-sonnet-5-5,40.5,4,4,10,5285,454398,10179,469872,0,6.0,"Correct fix, but buried in a long answer with a table of five tables, Connector/J speculation and a five-step troubleshooting list.","You're right to push back. Last time I gave the right main fix but guessed at the MySQL details. This time I read the init path, `createSchema()` in all three stores and the SQL, and I've marked what I couldn't verify.
+
+# Question 4: no tables created, `BadSqlGrammarException`
+
+## What's happening
+
+Nothing in your config ever creates the schema. There are two things to know:
+
+- **`autoCreate(true)` is a different feature.** It only makes `DragonRider` create a missing *feature row* when you check an unknown feature (`DragonRider.java:301/401/437`). That insert needs the table to exist already.
+- **No store creates its tables itself.** `DragonRider.init()` (`DragonRider.java:735`) only sets up the audit proxies and the event publisher. Table creation only happens through `DragonRider.createSchema()`, which calls `createSchema()` on each of the three stores. In `AbstractPropertyStore` the default is an empty method, and the JDBC stores override it.
+
+So the first query hits a missing table and Spring throws `BadSqlGrammarException`. It isn't a driver problem.
+
+Your config needs **five tables** across three stores:
+
+| Store | Tables |
+|---|---|
+| `TreasuryLedger` | `DRAGONRIDER_FEATURES`, `DRAGONRIDER_ROLES`, `DRAGONRIDER_CUSTOM_PROPERTIES` |
+| `CustodyLedger` | `DRAGONRIDER_PROPERTIES` |
+| `AuditLedger` | `DRAGONRIDER_AUDIT` |
+
+Because you call `audit(true)`, the audit publisher also inserts into `DRAGONRIDER_AUDIT` on every `check()`. A missing audit table gives you the same exception from a background write even if the features table is fine. The first line of the exception tells you which one: `bad SQL grammar [SELECT … FROM DRAGONRIDER_xxx]`.
+
+## Fix
+
+Call `createSchema()` at the end of the bean method, after all three stores are wired:
+
+```kotlin
+@Bean
+fun getDragonRider(): DragonRider {
+    val source = MysqlDataSource()
+    source.setURL(driverUrl)
+    source.user = user
+    source.password = password
+
+    val dragonrider = DragonRider()
+    dragonrider.relicVault = TreasuryLedger().apply { setDataSource(source) }
+    dragonrider.propertiesStore = CustodyLedger().apply { setDataSource(source) }
+    dragonrider.eventRepository = AuditLedger(source)
+    dragonrider.audit(true)
+    dragonrider.autoCreate(true)
+    dragonrider.createSchema()      // ← creates whichever of the 5 tables are missing
+    return dragonrider
+}
+```
+
+Your original datasource lines were fine. Each store checks whether its tables exist and only creates the missing ones, so it's safe to run on every startup. `TreasuryLedger` creates the features table first, then roles and custom properties, which reference it.
+
+## If it still fails
+
+1. **Check which statement fails.**
+   - If it's a `SELECT`/`INSERT` on a `DRAGONRIDER_*` table, that table is still missing.
+   - If it's a `CREATE TABLE`, the generated DDL is the problem. The builder's own comment says it ""won't work for all DB"". I read the SQL and found no obvious MySQL incompatibility, but I couldn't run it against MySQL. The DDL uses a column named `ENABLE`, which I believe is not reserved in MySQL 8. I haven't confirmed that.
+2. **The existence check can fool you with Connector/J 8.** `JdbcUtils.isTableExist` calls `dbmd.getTables(null, schema, tableName, ...)` with a `null` catalog, and `AbstractPropertyStore.isTableExist` does the same. In Connector/J 8.x, `nullDatabaseMeansCurrent` defaults to `false`, so a `null` catalog searches **all databases** on the server. If another database already has a table with the same name, the check returns true and creation is skipped. This is a documented Connector/J behaviour that I haven't tested here. If it applies, add `nullDatabaseMeansCurrent=true` to your JDBC URL, or give the stores a distinct table prefix with `JdbcQueryBuilder(""MYAPP_DR_"", """")`.
+3. **The URL must name your database** (`jdbc:mysql://host:3306/yourdb`). The SQL uses unqualified table names, so tables go into whatever database the connection defaults to.
+4. **The DB user needs `CREATE` privilege** on that database. Many app users are granted only DML.
+5. **Last resort:** create the tables yourself. Take the statements from `JdbcQueryBuilder.sqlCreateTableFeatures()` and the related methods, or from `dragon-rider-core/src/main/resources/schema-ddl.sql`. That file uses double-quoted identifiers, which MySQL rejects unless `ANSI_QUOTES` is on, so adapt them. A migration tool such as Flyway is the usual home for this.
+
+If you paste the first lines of the exception, with the SQL and the nested MySQL error, I can say which of these it is."
+T3_agentsmd,1,claude-sonnet-5-5,21.2,6,5,12,2010,264036,19834,285892,0,5.5,"Correct cause, but leads with an awkward Spring-bean-servlet XML option that still needs programmatic registration; the static-context option is right but second, and the load-on-startup advice is muddled.","I've read `question1.md` and `HeraldServlet.init()`, and that's enough to answer. Here's the answer.
+
+## Why the autowiring never works
+
+`HeraldServlet.init()` (`dragon-rider-web/.../embedded/HeraldServlet.java:115-134`) builds the provider by hand:
+
+```java
+String className = servletConfig.getInitParameter(PROVIDER_PARAM_NAME);   // ""runeprovider""
+Class<?> c = Class.forName(className);
+Object o = c.newInstance();                       // plain reflection
+runeprovider = (RuneProvider) o;
+... runeprovider.getDragonRider() ...
+```
+
+The servlet container creates the servlet, and the servlet calls `newInstance()` on your `DragonRoost`. Spring never sees that object. `@Component` and `@Autowired` only apply to beans that Spring creates, so the `dragonrider` field of this instance stays `null`. Your Spring-managed `DragonRoost` bean is a different instance from the one the servlet uses, and it gets wired correctly but is never used.
+
+The `init()` code also has a shortcut: `if (dragonrider == null) {...} else { ""dragonrider was injected"" }`. If someone calls `setDragonRider(...)` on the servlet before `init()`, the `runeprovider` init-param isn't used at all.
+
+## Fixes
+
+**Option 1: let Spring create the servlet and inject the `DragonRider`.**
+Declare `HeraldServlet` as a bean and set `dragonrider` through `setDragonRider`:
+
+```xml
+<bean id=""dragonRider"" class=""org.dragonrider.DragonRider""/>
+<bean id=""heraldServlet"" class=""org.dragonrider.web.embedded.HeraldServlet"">
+    <property name=""dragonRider"" ref=""dragonRider""/>
+</bean>
+```
+
+The container still has to run `init(ServletConfig)` on that bean. You can do that by registering it programmatically with `ServletContext.addServlet(...)` in a `WebApplicationInitializer`, or by using a Spring `ServletRegistrationBean` in Spring Boot. If you used the web.xml `<servlet>` entry as it is, the container would create a second, un-injected servlet. Use one approach or the other, not both.
+
+**Option 2: keep the web.xml config and make `DragonRoost` hand out the Spring bean statically.**
+The servlet creates its own instance, so `DragonRoost` has to get the bean from a static holder. Spring populates the holder, and any instance reads it:
+
+```java
+@Component
+public class DragonRoost implements RuneProvider, ApplicationContextAware {
+    private static ApplicationContext ctx;
+
+    public void setApplicationContext(ApplicationContext c) { ctx = c; }
+
+    @Override
+    public DragonRider getDragonRider() {
+        return ctx.getBean(DragonRider.class);
+    }
+}
+```
+
+The Spring context has to be fully loaded before the servlet's `init()` runs. Make sure a `ContextLoaderListener` is registered, and that the servlet has a higher `load-on-startup` than anything that needs the context. The listener starts before servlets initialize, so this is normally fine.
+
+Whichever option you choose, check that `DragonRider` is built and initialized properly (stores, `autoStart` and so on). A bare `new DragonRider()` bean with no configuration may give an empty console."
+T3_agentsmd,2,claude-sonnet-5-5,20.1,5,4,12,2125,273729,6254,282120,0,7.0,"Leads with the reference solution, a RevolvingDoctrine subclass keyed on a configured app name, with clean code; a long list of four alternatives and caveats costs points.","There is no per-application switch in the store. The built-in way is to give the feature a flipping strategy that decides per application. I read this from the source in `dragon-rider-core`'s `strategy` package. I haven't run any of it.
+
+## Recommended: a custom strategy keyed on an application name
+
+The built-in `ServerFilterStrategy` and `ClientFilterStrategy` only compare a host name against a comma list (`grantedServers` / `grantedClients`). They don't know your application. A host-based setup works if each app runs on its own hosts, but it is fragile.
+
+It's cleaner to subclass `RevolvingDoctrine`, which the `strategy` package docs name as the extension point. The strategy reads an application name and checks it against an allowed list:
+
+```java
+public class ApplicationFilterStrategy extends RevolvingDoctrine {
+    private Set<String> granted = new HashSet<>();
+
+    @Override
+    public void init(String featureName, Map<String, String> params) {
+        super.init(featureName, params);
+        assertRequiredParameter(""grantedApps"");
+        granted.addAll(Arrays.asList(params.get(""grantedApps"").split(""\\s*,\\s*"")));
+    }
+
+    @Override
+    public boolean evaluate(String featureName, RelicVault store, ToggleContext ctx) {
+        String app = System.getProperty(""app.name"");   // or from ctx, see below
+        return granted.contains(app);
+    }
+}
+```
+
+Then set the strategy on the feature in the store. In your example, `TestFeature` would use `ApplicationFilterStrategy` with `grantedApps=App1`.
+
+The strategy runs in each application, so each app has to know its own name. There are two ways to supply it:
+
+- **System property or environment variable:** for example `-Dapp.name=App1`, read inside `evaluate`. Nothing changes in the calling code.
+- **`ToggleContext`:** put `ctx.addValue(""appName"", ""App1"")` on the context and read it with `ctx.getString(""appName"")`. This is the pattern `ServerFilterStrategy` and `ClientFilterStrategy` use for host names. It means every check has to pass the context, and `ToggleContext` has `putString`, `getString`, `addValue` and similar helpers.
+
+## Alternatives
+
+1. **One feature per app.** Name them `App1.TestFeature` and `App2.TestFeature`, and have each app check only its own prefix. This needs no code. The downsides are duplicated rows and a larger console.
+2. **A separate store per app.** Give each app its own schema or table prefix in the `TreasuryLedger` datasource. This isolates apps completely, but you manage N copies, and the web console and REST API are per instance.
+3. **`ExpressionFlipStrategy`.** It is built for combining features, not for context values such as an app name. You could define marker features like `IS_APP1` and combine them with `&` or `|`, but it is clumsier than option 1.
+4. **Reuse `ServerFilterStrategy`.** Set `serverHostName` in the `ToggleContext` to the app name and list the app names in `grantedServers`. It works, but it overloads the meaning of a host name.
+
+## Caveats
+
+- A feature should only be on for an app if both its enabled flag and its strategy allow it. That means it must stay enabled in the store, with the strategy doing the per-app restriction.
+- `ServerFilterStrategy.init` calls `addAll` on a set that is never cleared. Don't copy that pattern if you re-initialize the strategy when the list changes.
+- A strategy used with `TreasuryLedger` is persisted as its class name plus init params. Your custom class must be on the classpath of every app that reads the store.
+
+I'd go with the custom strategy and the system property. It keeps one feature row per feature and lets you change the allowed apps from the console."
+T3_agentsmd,3,claude-sonnet-5-5,16.2,4,3,10,1631,243937,4798,250376,0,6.0,"Locates the CSS in dragon-rider-web for both UIs and gives a compact shadowing fix; it correctly flags the file-name mismatch and mentions rebuilding the module, which comes closest to the reference.","The CSS is a plain classpath file inside the DRAGONRIDER web jar, so you can override it. I checked this in the `dragon-rider-web` source and haven't run it.
+
+## Where the styles live
+
+The console has two UIs, and each has its own stylesheet:
+
+| Console | Stylesheet | Table markup |
+|---|---|---|
+| Embedded servlet console (`HeraldServlet`) | `dragon-rider-web/src/main/resources/dragon-rider-embedded.css`, which is Bootstrap 2.3.2 adapted | `dragon-rider-template.html` uses `<table class=""table table-striped table-bordered"">` inside `<div class=""widget widget-table action-table"">` |
+| Thymeleaf console | `static/css/style.css`, `dashboard.css`, `bootstrap.min.css` and others under `src/main/resources/static/css/` | Templates under `views/` |
+
+The embedded console serves its CSS itself. The page links `{SERVLET_CONTEXT}?rsc=css`, and `ConsoleRenderer` reads the CSS file from the classpath with `ClassLoader.getResourceAsStream(...)` and writes it out. The CSS is cached in a static field after the first request, so restart the app after changing it.
+
+## How to change it
+
+Because the file is loaded by name from the classpath, you can shadow it from your own project without touching the jar:
+
+1. In your project, create a file with the same name at the same classpath path, for example `src/main/resources/dragon-rider-embedded.css`. Your `target/classes` comes before dependency jars on the classpath, so `getResourceAsStream` finds yours first.
+2. In IntelliJ, open the jar's copy through External Libraries, find `dragon-rider-web-*.jar` and open `dragon-rider-embedded.css`. Copy its contents into your new file, then add your rules at the end. For a table that is getting cut off, something like:
+
+```css
+.widget-table { overflow-x: auto; }
+table.table { table-layout: auto; word-wrap: break-word; width: 100%; }
+table.table td, table.table th { white-space: normal; word-break: break-all; }
+```
+
+Use the same approach for the Thymeleaf console, shadowing `static/css/style.css` or whichever file styles the table.
+
+## Caveats
+
+- **Filename mismatch.** `ConsoleConstants` requests `dragonrider-embedded.css`, `dragonrider-embedded.js` and `dragonrider-template.html` (no hyphen). The files in the repo are named `dragon-rider-*`. The published jar may use either spelling, so check the real name in the jar before copying. Your override must match the name that `ConsoleConstants` asks for.
+- **Appending instead of replacing.** Shadowing replaces the whole file, so copy the original contents first or the console loses all its styling. If you'd rather not replace it, the alternative is to serve a second stylesheet from your own app, but the embedded template only links one CSS file. Shadowing is the simplest route.
+- **Editing the repo copy.** If you build `dragon-rider-web` yourself, you can also edit the CSS in place and rebuild the module. That is only worth it if you maintain a fork."
+T3_agentsmd,4,claude-sonnet-5-5,27.5,8,7,18,2772,549116,10810,562716,0,7.5,"Correct: autoCreate is unrelated and createSchema() must be called, with concise code; the MySQL caveat section is somewhat speculative padding.","`autoCreate(true)` does not create the database schema. In DRAGONRIDER it controls something else, so your code never creates the tables, and the `BadSqlGrammarException` is the first query hitting a table that doesn't exist. I read this from the source and haven't run it against MySQL.
+
+## What `autoCreate` does
+
+`DragonRider.autoCreate(boolean)` (`DragonRider.java:527`) sets the ""autocreate features when not found"" flag. If you check a feature that doesn't exist, it gets created in the store. It assumes the tables are already there.
+
+Nothing else creates the schema either. `DragonRider.init()` only wires the event publisher and the audit proxies. Table creation happens only when someone calls `createSchema()`.
+
+## The fix
+
+Call `createSchema()` before you use the instance:
+
+```kotlin
+@Bean
+fun getDragonRider(): DragonRider {
+    ...
+    val dragonrider = DragonRider()
+    dragonrider.relicVault = TreasuryLedger().apply { setDataSource(source) }
+    dragonrider.propertiesStore = CustodyLedger().apply { setDataSource(source) }
+    dragonrider.eventRepository = AuditLedger(source)
+    dragonrider.createSchema()          // <-- creates the tables if missing
+    dragonrider.audit(true)
+    dragonrider.autoCreate(true)
+    return dragonrider
+}
+```
+
+`DragonRider.createSchema()` (`DragonRider.java:774`) calls `createSchema()` on the relic vault, the properties store and the event repository. Each one checks `JdbcUtils.isTableExist(...)` first, so it is safe to call on every startup and only creates the tables that are missing.
+
+Call it before `audit(true)`. With audit on, the stores are wrapped in audit proxies, and you want the tables to exist before any audited call.
+
+## Things to watch on MySQL
+
+- **Auto-generated DDL.** `JdbcQueryBuilder` builds plain, unquoted DDL (`CREATE TABLE ... (FEAT_UID VARCHAR(100), ENABLE INTEGER NOT NULL, ...)`). That is fine for MySQL. Don't use the `schema-ddl.sql` file from the core jar instead. It double-quotes identifiers, which MySQL rejects unless `ANSI_QUOTES` is set.
+- **Foreign keys.** The roles and custom-properties tables use an inline `REFERENCES features(FEAT_UID)`. MySQL parses that clause but ignores it, so there is no enforced foreign key. This is harmless but worth knowing.
+- **Table-existence check.** `isTableExist` calls `getTables(null, schemaPattern, tableName, ...)` and lowercases the name only if the driver reports lower-case identifiers. On MySQL with Connector/J 8, the catalog is `null`, so it can find a same-named table in another database on the same server. If one exists, the check wrongly says the table exists and skips creation. If creation is skipped but your DB has no such table, add `?databaseTerm=SCHEMA` or set the schema prefix via `setQueryBuilder(JdbcQueryBuilder(prefix, suffix))`, or put the database name in the URL.
+- **Datasource config.** You build a `MysqlDataSource` with a separate URL property (`spring.dragon-rider.datasource.url`) but use the main datasource's credentials. Make sure that URL points at the database you expect. The Spring Boot `DataSource` would be simpler: inject it and pass it to the stores.
+
+If you still get the exception after adding `createSchema()`, send the full SQL and root cause from the stack trace. The failing statement will show whether it's a missing table or a DDL problem."
+T4_grep,1,claude-sonnet-5-5,14.8,5,4,10,1354,212381,20989,234734,0,8.0,"Correct cause and a single short static-holder fix in the provider, closest in spirit to the reference's 'get the bean yourself in DragonRoost'; minor extra caveats.","**Cause:** `HeraldServlet` never asks Spring for the `RuneProvider`. In `init` (`dragon-rider-web/src/main/java/org/dragonrider/web/embedded/HeraldServlet.java:117-120`) it does this:
+
+```java
+Class<?> c = Class.forName(className);
+Object o = c.newInstance();          // plain reflection, no Spring involved
+runeprovider = (RuneProvider) o;
+...
+dragonrider = runeprovider.getDragonRider();
+```
+
+The servlet creates `DragonRoost` itself with `new`. The `@Component` annotation and `@Autowired` field are never processed, so `dragonrider` stays `null`. This is why the bean definition doesn't matter however you declare it. The servlet's instance is not the Spring-managed one.
+
+The `init` code you'd expect to log ""successfully initialized – N feature(s)"" actually calls `runeprovider.getDragonRider().getFeatures()` straight away. So with your setup it would throw a `NullPointerException` at startup.
+
+**Fix:** make the provider hand out the Spring bean through static state. Don't rely on injection into the instance the servlet creates. `HeraldServlet` needs a public no-arg constructor and calls `newInstance()`. The simplest approach is a static holder that Spring populates:
+
+```java
+@Component
+public class DragonRoost implements RuneProvider {
+
+    private static DragonRider holder;
+
+    @Autowired
+    public void setDragonRider(DragonRider dr) {   // Spring calls this on its own bean
+        DragonRoost.holder = dr;
+    }
+
+    @Override
+    public DragonRider getDragonRider() {          // called on the servlet's own instance
+        return holder;
+    }
+}
+```
+
+This works because Spring creates the `DragonRoost` bean, which fills the static field, and the servlet's own instance then reads it.
+
+**Caveats:**
+- The Spring context must be fully started before the servlet's `init`. The servlet has `<load-on-startup>1</load-on-startup>`, so check that your `ContextLoaderListener` runs first (listeners always run before servlets). Also check that `DragonRoost`'s package is component-scanned.
+- Avoid putting `DragonRider` in a Spring context that the servlet can't see; the static holder removes that problem.
+- Note that the sibling `DragonRiderServlet` (the non-embedded console in `DragonRiderServlet.java:144-148`) takes a different route. It calls a static `getInstance()` on the provider class by reflection. If you switch to that servlet, you'd expose `public static RuneProvider getInstance()` on `DragonRoost` instead.
+
+I didn't run any of this. It's based on reading the servlet source."
+T4_grep,2,claude-sonnet-5-5,18.8,5,4,12,1816,265353,8925,276106,0,5.0,"Workable ServerFilterStrategy-with-app-name-in-context approach that is clear, but not the reference's custom strategy, and it forces context on every call; extra options dilute it.","The built-in answer is a toggle strategy on the feature. It filters on a name from the context that each application passes in. Your `TreasuryLedger` store only holds the feature, its enabled flag and its strategy, so you can't set the flag separately per application. You have to make the decision per application at check time.
+
+**Option 1: `ServerFilterStrategy` (matches on host name)**
+- `ServerFilterStrategy` enables the feature only when the context value `serverHostName` is in the `grantedServers` parameter, which is a comma-separated list.
+- Keep the feature `enable=true` and attach this strategy. In XML it looks like this (from the project's test fixture; the real class is `org.dragonrider.strategy.ServerFilterStrategy`):
+
+```xml
+<feature uid=""TestFeature"" enable=""true"">
+  <flipstrategy class=""org.dragonrider.strategy.ServerFilterStrategy"">
+    <param name=""grantedServers"">App1</param>
+  </flipstrategy>
+</feature>
+```
+
+- Each application supplies its own name in the context when it checks the feature:
+
+```java
+ToggleContext ctx = new ToggleContext();
+ctx.addValue(ServerFilterStrategy.SERVER_HOSTNAME, ""App1"");   // e.g. from a property such as app.name
+boolean on = dragonRider.check(""TestFeature"", ctx);
+```
+
+- With `grantedServers=App1`, the feature is ON for App1 and OFF for App2. Add more names to turn it on elsewhere.
+- Despite the ""server"" name, the value is just a string. Use the application name rather than the real hostname, so the same rule works in DEV, UAT and so on. Pass an app name like `App1`, not a machine name.
+- `ClientFilterStrategy` does the same with `clientHostName` and `grantedClients`. `WhiteListStrategy` and `BlackListStrategy` are subclasses of it, in case you prefer allow or deny semantics.
+
+**Option 2: per-environment, per-application feature IDs**
+- If you don't want to pass a context at every call site, create separate features such as `TestFeature.App1` and `TestFeature.App2`. Each application checks its own ID. This is simple but duplicates features.
+- For lists of features, you could also use groups, with one group per application.
+
+**Practical notes**
+- Passing the context at every `check(...)` call is the main cost. Put it behind a small wrapper bean in your Spring app that always adds the application name, so callers don't need to remember.
+- Without a context, `ServerFilterStrategy` can't match. The `ToggleContext` check at `strategy/ServerFilterStrategy.java:89` returns false when `serverHostName` is missing, so the feature is OFF.
+- The strategy is stored with the feature, so the DEV and UAT databases can hold different `grantedServers` lists. That covers the per-environment part of your question.
+- A strategy and its parameters are shared by every application that reads the same feature row. Changing `grantedServers` changes it for all apps at once, which is what you want here.
+
+I haven't run this. It's based on the strategy source and the test fixtures."
+T4_grep,3,claude-sonnet-5-5,30.1,9,8,20,2557,561048,7801,571426,0,5.0,"Correctly locates the CSS in dragon-rider-web, but suggests classpath shadowing of style.css rather than the reference's fork-and-rebuild, with three options including a dead customCSS hook.","The stylesheets are plain files inside the dragon-rider-web jar, and the console loads them from the classpath. So you can override one from your own project without editing the jar. I haven't run this; it comes from reading the source.
+
+**Where the table styles are**
+
+The console pages (`views/view-*.html`) link these files, all under `static/css/` in the jar:
+- `bootstrap.min.css`
+- `bootstrap-responsive.min.css`
+- `font-awesome-3.2.1.css`
+- `style.css`
+- `dashboard.css`
+- `jquery.dataTables.min.css` (only on the audit, features and properties pages)
+
+The table rules you probably want are in `style.css`. It has `.table`, `.table td`, `.table th`, `.table-bordered th`, `.widget-table .table` and similar. The features, properties and audit tables are also DataTables, so check `jquery.dataTables.min.css` too.
+
+To find the exact rule, open the page in a browser, right-click the cut-off table and choose Inspect. That shows which class and stylesheet apply.
+
+**Option A: shadow the file on your classpath (most reliable)**
+
+1. In your Maven project, create `src/main/resources/static/css/style.css`. In IntelliJ that is the `resources` folder, then `static/css`.
+2. Copy the original `style.css` into it. You can open it from the jar under *External Libraries* in IntelliJ.
+3. Edit the table rules, for example `.table { table-layout: auto; width: 100%; }`, or add `overflow-x: auto` to the table's container.
+
+The controller (`StaticResourceController.serveCss`) calls `FileUtils.loadFileAsString(""/static/css/<name>"")`. That reads the path from the classpath, and your project's classes come before dependency jars. So your copy wins.
+
+Two caveats:
+- This replaces the whole file, so you must copy the original content and then change it. A file with only your overrides would drop all the other styles.
+- Served CSS is cached in memory by file name after the first request. Restart the app after changing it.
+
+**Option B: the `customCSS` init parameter (check before relying on it)**
+
+`DragonRiderServlet` reads an init parameter `customCSS` and stores it in the servlet context under the attribute `customCSS` (`DragonRiderServlet.java:166-169`).
+
+```xml
+<init-param>
+    <param-name>customCSS</param-name>
+    <param-value>/my/custom.css</param-value>
+</init-param>
+```
+
+However, I found no template or Java code that reads that attribute and writes a `<link>` for it. The attribute is set and then not used anywhere in this repository, so I would not rely on it. The `HeraldServlet` embedded console is separate and does not use this parameter at all.
+
+**Option C: edit the template**
+
+You could shadow `views/view-header.html` the same way and add your own `<link>` or `<style>` block. The file is on the classpath, and Thymeleaf loads it with a classpath resolver. That lets you add a small override file without copying all of `style.css`. It means copying the header template instead, and the template cache lasts one hour.
+
+I'd go with Option A for a quick fix."
+T4_grep,4,claude-sonnet-5-5,23.0,7,6,16,2277,495381,10343,508017,0,8.5,"Correct cause and fix (call createSchema), clearly explained with minimal code; follow-up checks are brief and relevant.","**Cause:** `autoCreate(true)` does not create tables. In `DragonRider` it only creates a missing *feature* when you call `enable(id)` or `check(id)` on an unknown ID (`DragonRider.java:296-305`, `401`, `437`). It has no effect on the database schema.
+
+Nothing in the library creates the schema on startup. `createSchema()` is only called from these places:
+- `DragonRider.createSchema()` (line 774), which you have to call yourself.
+- The ""create schema"" button on the web console home page (`HomeController.java:102`).
+- The REST endpoints `RelicVaultResource` and `PropertyStoreResource`.
+
+So with your config the tables never exist. The first read or write then fails with `BadSqlGrammarException` (""table ... doesn't exist""). The datasource and the database server are fine.
+
+**Fix:** call `createSchema()` once in the bean, after wiring the stores and before returning:
+
+```kotlin
+val dragonrider = DragonRider()
+dragonrider.relicVault = TreasuryLedger().apply { setDataSource(source) }
+dragonrider.propertiesStore = CustodyLedger().apply { setDataSource(source) }
+dragonrider.eventRepository = AuditLedger(source)
+dragonrider.createSchema()      // creates features, properties, roles and audit tables if missing
+dragonrider.audit(true)
+dragonrider.autoCreate(true)
+return dragonrider
+```
+
+`createSchema()` is safe to run on every start. `TreasuryLedger.createSchema()` checks `JdbcUtils.isTableExist(...)` for each table (features, custom properties, roles) and only creates the missing ones. The properties and audit stores have their own `createSchema()`, which `DragonRider.createSchema()` calls too.
+
+**Things to check if it still fails:**
+- **Database user permissions.** The MySQL user needs `CREATE` rights on that database. The error would then change to an access-denied one.
+- **Wrong schema or catalog.** `isTableExist` passes the schema name from the query builder to JDBC metadata. If your JDBC URL names a different database than the one you expect, the tables will be created or looked up elsewhere.
+- **Table prefix or suffix.** If you configured one (`JdbcQueryBuilder(""T_DRAGONRIDER_"", ""_01"")`), the table names include it. Make sure the same query builder is set on all three stores.
+- **Property naming.** Your config reads `spring.dragon-rider.datasource.url` but the driver class, user and password from `spring.datasource.*`. The `driverClass` field is injected but never used. This is harmless, but check that the URL really points to the database you're inspecting.
+- **Check the real error.** Read the full stack trace. The `BadSqlGrammarException` message includes the failing SQL and the MySQL error text, which says which table is missing or which statement was rejected.
+
+I haven't run this. It's based on reading `DragonRider`, `TreasuryLedger` and the callers of `createSchema()`."

@@ -1,0 +1,6 @@
+# dragon-rider-webapi-gryphon-codex/src/main/java/org/dragonrider/web/jersey2/store
+
+Package `org.dragonrider.web.jersey2.store`: client-side stores that talk to a remote DRAGONRIDER web API over HTTP with a Jersey 2 client. Parent: [../CLAUDE.md](../CLAUDE.md). No subfolders.
+
+- `RelicVaultHttp` - extends `AbstractRelicVault`. Constructors: none, `(rootApiUrl)`, `(rootApiUrl, apiKey)`, `(rootApiUrl, username, password)` (the last two set the Authorization header via `ClientHttpUtils`). Implements feature operations via REST: `read`, `exist`, `create`, `update`, `delete`, `readAll`, `enable`/`disable`, `grantRoleOnFeature`/`removeRoleFromFeature`, `addToGroup`/`removeFromGroup`, `enableGroup`/`disableGroup`, `readGroup`, `existGroup`, `readAllGroups`, `clear`, `createSchema`. Maps HTTP 404 to `FeatureNotFoundException` and other non-OK codes to `FeatureAccessException`. Has `getUrl`/`setUrl` and a lazily built Jersey client (`getJerseyClient`).
+- `PropertyStoreHttp` - extends `AbstractPropertyStore`; same constructor and authentication pattern. Implements `existProperty`, `createProperty`, `readProperty`, `deleteProperty`, `readAllProperties`, `listPropertyNames`, `clear`, `createSchema`; raises `PropertyAccessException` on unexpected HTTP errors.
