@@ -45,3 +45,19 @@
 | OS7. Consistency across requirements - consistent language and vocabulary, no semantically contradictive/conflicting requirements | Yes | 0.33 | |
 | OS8. Completeness - Make sure not to ignore requirements from the input documents | Yes | 0.33 | |
 | OS9. Blacklist - if an identified requirement is discarded because it is confiting, or nonsensical, it should also be recorded in separate section with explanation why it was discarded | Yes | 0.33 | |
+
+# Week 05 Designing
+- Awarded: 5b out of 5b
+- Commentary: Breakdown below
+
+## Task 1
+- Awarded: 1.5b
+- Commentary: cool that you did not let the LLM get away with skipping functionality that is not explicitly covered by user stories but obvious; you deep dived into a lot of detail (in this instance seems fine, but may overwhelm you in design phase), and spend a good deal arguing with LLM about a lot of aspects, great job; good that you left some questions (such as language) open, which is very much allright at this stage of software development
+
+## Task 2
+- Awarded: 1.5b
+- Commentary: the conversation focuses on content over structure, no objection to that; the output document has nice extra features - the implementation details such as workflows, glossary at the end etc.; I appreciate explicit reasoning about the choice ('Purchasing decided the choice'); I endorse the subtle detail of keeping the ADR in 'Proposed' state - it will be accepted by team/customer/boss later
+
+## Task 3
+- Awarded: 2b
+- Commentary: the skill nicely declares the workflow and rules; maybe some quality check section/(deterministic) quality gates at the end might have been nice; great that you include additional files for the skill, the lessons learned is a standout; I appreciate the remarks about caveats of the comparison; the time drop (Jesus! almost 6 hours originally, you dedicated yourself to this one), even with unfair influences, is great to observe; one other very important metric that others did not explicitly measure is the 'students word count' - you had to communicate with LLM much less and in less detail to obtain roughly the same result - exactly, why you'd want to record your sessions as skills; the shortcomings in quality output can be attempted to mitigate by refining the skill; overall, you really went extra for this assignment, and if any lesson is to be learnt here - turn your long sessions into skills so that similar problems will only spawn short sessions for you in the future; the habit of storing completed (complex) tasks/sessions as skills and reusing them can help you create your own personal toolbox you can rely on
