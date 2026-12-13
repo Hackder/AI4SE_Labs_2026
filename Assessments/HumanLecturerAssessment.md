@@ -61,3 +61,31 @@
 ## Task 3
 - Awarded: 2b
 - Commentary: the skill nicely declares the workflow and rules; maybe some quality check section/(deterministic) quality gates at the end might have been nice; great that you include additional files for the skill, the lessons learned is a standout; I appreciate the remarks about caveats of the comparison; the time drop (Jesus! almost 6 hours originally, you dedicated yourself to this one), even with unfair influences, is great to observe; one other very important metric that others did not explicitly measure is the 'students word count' - you had to communicate with LLM much less and in less detail to obtain roughly the same result - exactly, why you'd want to record your sessions as skills; the shortcomings in quality output can be attempted to mitigate by refining the skill; overall, you really went extra for this assignment, and if any lesson is to be learnt here - turn your long sessions into skills so that similar problems will only spawn short sessions for you in the future; the habit of storing completed (complex) tasks/sessions as skills and reusing them can help you create your own personal toolbox you can rely on
+
+# Week 06 Implementation
+- Awarded: 5.75b out of 5b
+- Commentary: Breakdown below
+
+## Task 1
+- Awarded: 0.5b
+- Commentary: CLI commands are the most reasonable option here, so nice; nice touch with the .git cleanup
+
+## Task 2
+- Awarded: 0.75b
+- Commentary: great that you employ AST-based chunking for source code files, including the class size considerations; good that you open yourself to possibilities of handling tests differently via the flag (there could be potentially more flags across different code types), and omit the stubs; pity you did not also handle non-python files - they have the potential to bring extra information as well (docs, configs, etc.)
+
+## Task 3
+- Awarded: 2b
+- Commentary: for both aims of this task, you went for the desired, on-point technology - an embedder model for obtaining the embeddings, and a vector database for storing them; also great that you carefully consider what to embed
+
+## Task 4
+- Awarded: 0.5b
+- Commentary: cosine for vector similarity is the default, but usually also the best, so nice
+
+## Task 5
+- Awarded: 1b
+- Commentary: you went an extra mile(s) with approach/model comparison, and per-test-case analysis; the discoveries are quite cool - power of retrieval and ablation study disproving usefulness of test retrieval; nice catch about the 'controversial' test case
+
+## Bonus 1
+- Awarded: 1b
+- Commentary: your pipeline is absolutely on point - deterministic dependency resolving comes first, then semantic similarity (e.g. for repository-level consistency), dynamic (as in not fixed count of units) retrieval context size, repair loop; stratifying input (code, tests) is a nice touch - you could also differentiate code based on its qualities, and mix ratio of different code types during semantic retrieval 
