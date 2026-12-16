@@ -89,3 +89,37 @@
 ## Bonus 1
 - Awarded: 1b
 - Commentary: your pipeline is absolutely on point - deterministic dependency resolving comes first, then semantic similarity (e.g. for repository-level consistency), dynamic (as in not fixed count of units) retrieval context size, repair loop; stratifying input (code, tests) is a nice touch - you could also differentiate code based on its qualities, and mix ratio of different code types during semantic retrieval 
+
+# Week 08 Dissecting
+- Awarded: 6b out of 5b
+- Commentary: task 1 - output styles feature is a good option, you can use use Claude.md to specify some base instructions, alternatively system prompt can also be modified (claude --append-system-prompt) or fully replaced (claude --system-prompt) via CLI (or so I read it); task 2 - you are right - some harnesses enable invoking skills as slash commands as well; task 3 - correct, and if you needed agents.md created with harness that does not natively support it, you can always just ask it via prompt; task 4 - you dealt with this issue nicely, although a custom defined agent in claude code would count for this task, moreover I also found https://github.com/anthropics/claude-code/issues/27359 but perhaps overkill for this lab; task 6 - cool that you also found out the limits for your environment; task 10 - what you have there is quite impressive, when you perform the planning and come to conclusion, do you also persist the (plan) files on disk first? it allows e.g. for re-running implementation of the plan, should something go horribly wrong in one unlucky session, I assume the skills you mention are https://github.com/Hackder/skills, the one-by-one is cool with its abstraction level, manager on the other hand is bound to LLM variant (Opus), but I'm assuming you use it for particularly specific things - many harnesses come with built-in agent like this (e.g. Orchestrator in my KiloCode), we expected a few students to be way ahead with their AI workflows - the labs and courses must have bored you, was there even something new for you? What could course titled AI in SE give someone of your qualities? if you care, we'll gladly read/hear from you (apart from what was discussed live in labs by the end of course)
+
+## Task 1 - System prompt
+- Awarded: 0.5b
+
+## Task 2 - Slash command
+- Awarded: 0.5b
+
+## Task 3 - AGENTS.md
+- Awarded: 0.5b
+
+## Task 4 - Profile / mode
+- Awarded: 0.5b
+
+## Task 5 - Skill
+- Awarded: 0.5b
+
+## Task 6 - Subagents
+- Awarded: 0.5b
+
+## Task 7 - MCP tools
+- Awarded: 0.5b
+
+## Task 8 - Rules
+- Awarded: 0.5b
+
+## Task 9 - Stored configuration
+- Awarded: 1b
+
+## Task 10 - Bonus: typical LLM workflow
+- Awarded: 1b
